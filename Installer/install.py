@@ -51,6 +51,9 @@ def choose_device():
     phones = [d for d in devices if not d.get("simulator") and d.get("available")
               and d.get("modelCode", "").startswith("iPhone")]
     require(phones, "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.")
+    if len(phones) == 1:
+        print(f"Using {phones[0]['name']}")
+        return phones[0]["identifier"]
     for i, d in enumerate(phones, 1):
         print(f"{i}. {d['name']} ({d['identifier']})")
     choice = input("iPhone number [1]: ").strip() or "1"

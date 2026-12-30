@@ -31,7 +31,7 @@ python3 install.py ~/Downloads/OrinTick-unsigned.ipa
 python3 install.py
 ```
 
-With no file argument, the installer downloads the latest unsigned IPA. Choose the iPhone and enter your personal Team ID. You can also pass it with `--team ABCDE12345`. For a development certificate, the subject's organizational unit (OU) contains the team ID:
+With no file argument, the installer downloads the latest unsigned IPA. The installer automatically selects a single available iPhone and prompts for a choice only when several are available. Enter your personal Team ID when prompted. You can also pass it with `--team ABCDE12345`. For a development certificate, the subject's organizational unit (OU) contains the team ID:
 
 ```sh
 security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -noout
