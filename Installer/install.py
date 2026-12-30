@@ -80,6 +80,10 @@ def provision(tmp, team, device, check):
     return host
 
 
+def read_entitlements(helper):
+    return plistlib.loads(run("codesign", "-d", "--entitlements", "-", "--xml", helper, capture=True))
+
+
 def sign(bundle, helper, team, device, tmp):
     info_path = bundle / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
@@ -88,7 +92,7 @@ def sign(bundle, helper, team, device, tmp):
     details = plistlib.loads(run("security", "cms", "-D", "-i", profile, capture=True))
     require(team in details["TeamIdentifier"] and device in details.get("ProvisionedDevices", []),
             "Profile does not match your team and device.")
-    entitlements = plistlib.loads(run("codesign", "-d", "--entitlements", ":-", helper, capture=True))
+    entitlements = read_entitlements(helper)
     require(entitlements["application-identifier"].endswith("." + identifier)
             and entitlements["com.apple.developer.team-identifier"] == team, "Unexpected signing identity.")
     identities = run("security", "find-identity", "-v", "-p", "codesigning", capture=True).decode()
@@ -122,7 +126,14 @@ def main():
             run("curl", "--proto", "=https", "--proto-redir", "=https", "-fLsS", "-o", ipa, URL)
         app = unpack(ipa, tmp)
         if args.check:
-            provision(tmp, "AAAAAAAAAA", "", True)
+            host = provision(tmp, "AAAAAAAAAA", "", True)
+            # Exercise the entitlement reader on an ad hoc signature without a personal account.
+            fixture = tmp / "fixture.plist"
+            rights = {"get-task-allow": True}
+            fixture.write_bytes(plistlib.dumps(rights))
+            binary = host / "OrinTick"
+            run("codesign", "--force", "--sign", "-", "--entitlements", fixture, binary)
+            require(read_entitlements(binary) == rights, "Could not read back the test entitlements.")
             print("IPA and unsigned helper build verified.")
             return
         device = choose_device()

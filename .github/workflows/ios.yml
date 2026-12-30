@@ -40,14 +40,16 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           plutil -lint Info.plist Island/Info.plist OrinTick.xcodeproj/project.pbxproj
           python3 Tests/sounds.py
+          python3 -m unittest discover -s Tests
       - name: Build app and widget for iPhone
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -project OrinTick.xcodeproj -target OrinTick -configuration Release \
+          xcodebuild -project OrinTick.xcodeproj -scheme OrinTick -destination "generic/platform=iOS" -configuration Release \
             -sdk iphoneos ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO "SYMROOT=$RUNNER_TEMP/products" build
           app="$RUNNER_TEMP/products/Release-iphoneos/OrinTick.app"
+          test -s "$app/Assets.car"
           test -x "$app/OrinTick"
           test -x "$app/PlugIns/OrinTickIsland.appex/OrinTickIsland"
           for file in Sounds/*.wav; do cmp "$file" "$app/$(basename "$file")"; done
@@ -56,7 +58,7 @@ jobs:
           ditto -c -k --keepParent Payload OrinTick-unsigned.ipa
       - name: Validate the Mac installer with the packaged IPA
         run: python3 Installer/install.py --check OrinTick-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: OrinTick-unsigned
           path: OrinTick-unsigned.ipa
@@ -72,7 +74,7 @@ jobs:
       contents: write
     steps:
       - name: Download the verified iPhone build
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: OrinTick-unsigned
       - name: Publish the unsigned IPA

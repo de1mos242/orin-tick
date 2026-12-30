@@ -4,7 +4,6 @@ import Foundation
 import AlarmKit
 import AVFoundation
 import ActivityKit
-
 #endif
 
 @main struct OrinTickApp: App {
@@ -57,7 +56,12 @@ struct Countdown: View {
         end = defaults.object(forKey: "deadline") as? Date
         if let deadline = end {
             left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
-            if left == 0 { end = nil; persist() }
+            if left == 0 {
+                settings = false
+                editing = false
+                end = nil
+                persist()
+            }
             else if let alarms = try? manager.alarms, !alarms.contains(where: { $0.id == timerID }) {
                 end = nil
                 problem = "The system alarm was canceled. Start the timer again."
@@ -94,8 +98,13 @@ struct Countdown: View {
             left = total
             paused = false
             persist()
-            let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill")
-            let alert = AlarmPresentation.Alert(title: "Time’s up", stopButton: stop)
+            let alert: AlarmPresentation.Alert
+            if #available(iOS 26.1, *) {
+                alert = AlarmPresentation.Alert(title: "Time’s up")
+            } else {
+                let stop = AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill")
+                alert = AlarmPresentation.Alert(title: "Time’s up", stopButton: stop)
+            }
             let pause = AlarmButton(text: "Pause", textColor: .white, systemImageName: "pause.fill")
             let resume = AlarmButton(text: "Resume", textColor: .white, systemImageName: "play.fill")
             let presentation = AlarmPresentation(alert: alert,
@@ -264,17 +273,51 @@ struct Countdown: View {
     #if os(iOS)
     @State private var player: AVAudioPlayer?
 
+    @State private var previewEnd: Task<Void, Never>?
+
+    private func stopPreview() {
+        previewEnd?.cancel()
+        previewEnd = nil
+        guard let sample = player else { return }
+        sample.stop()
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     private func listen() {
-        player?.stop()
+        if player != nil {
+            stopPreview()
+            return
+        }
         guard let url = Bundle.main.url(forResource: soundName, withExtension: nil) else {
             problem = "Sound file missing."
             return
         }
         do {
             let sample = try AVAudioPlayer(contentsOf: url)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
             player = sample
-            if !sample.play() { problem = "Could not play the sound." }
-        } catch { problem = error.localizedDescription }
+            guard session.outputVolume > 0 else {
+                stopPreview()
+                problem = "Turn up media volume to hear the preview."
+                return
+            }
+            guard sample.prepareToPlay(), sample.play() else {
+                stopPreview()
+                problem = "Could not play the sound."
+                return
+            }
+            previewEnd = Task { @MainActor in
+                do { try await Task.sleep(for: .seconds(sample.duration)) }
+                catch { return }
+                if player === sample { stopPreview() }
+            }
+        } catch {
+            stopPreview()
+            problem = error.localizedDescription
+        }
     }
     #endif
 
@@ -282,7 +325,7 @@ struct Countdown: View {
         tone = index
         level = min(100, max(5, volume))
         #if os(iOS)
-        player?.stop()
+        stopPreview()
         UserDefaults.standard.set(index, forKey: "tone")
         UserDefaults.standard.set(level, forKey: "level")
         #endif
@@ -295,7 +338,7 @@ struct Countdown: View {
                 Spacer()
                 Button(action: {
                     #if os(iOS)
-                    player?.stop()
+                    stopPreview()
                     #endif
                     settings = false
                 }) { Text("Done").foregroundColor(lime).frame(height: 44) }
@@ -319,8 +362,8 @@ struct Countdown: View {
                 .font(.system(size: 15)).foregroundColor(.gray)
             Spacer()
             #if os(iOS)
-            key("Preview Sound", active: true) { listen() }
-            Text("Preview uses media volume and respects Silent Mode.")
+            key(player == nil ? "Preview Sound" : "Stop Preview", active: true) { listen() }
+            Text("Preview uses media volume, even in Silent Mode. Alarm volume may differ.")
                 .font(.footnote).foregroundColor(.gray)
             #else
             Text("Sound preview is available on iPhone").font(.system(size: 15)).foregroundColor(lime)
@@ -431,7 +474,7 @@ struct Countdown: View {
         #if os(iOS)
         .disabled(busy)
         .onChange(of: phase) { _, value in
-            if value == .active { restore() }
+            if value == .active { restore() } else { stopPreview() }
         }
         .alert("Timer", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("Close") { problem = nil }
@@ -447,15 +490,15 @@ struct Countdown: View {
             restore()
             #endif
         }
-        .task {
-            while !Task.isCancelled {
+        .task(id: end) {
+            while !Task.isCancelled && end != nil {
                 if let deadline = end {
                     left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
                     if left == 0 {
                         settings = false
                         editing = false
                         #if os(iOS)
-                        player?.stop()
+                        stopPreview()
                         #endif
                         end = nil
                         #if os(iOS)
