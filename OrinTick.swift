@@ -34,10 +34,13 @@ struct Countdown: View {
     @State private var problem: String?
     @Environment(\.scenePhase) private var phase
     private let manager = AlarmManager.shared
-    private let timerID = UUID(uuidString: "B2AF0A81-D420-441F-8AE5-3EFA3C9C97FA")!
+    // Keep the previous identifier for timers started before this upgrade.
+    @State private var timerID = UUID(uuidString: UserDefaults.standard.string(forKey: "timerID") ?? "")
+        ?? UUID(uuidString: "B2AF0A81-D420-441F-8AE5-3EFA3C9C97FA")!
 
     private func persist() {
         let defaults = UserDefaults.standard
+        defaults.set(timerID.uuidString, forKey: "timerID")
         defaults.set(!fromPreset, forKey: "temporary")
         defaults.set(paused, forKey: "paused")
         defaults.set(total, forKey: "duration")
@@ -62,19 +65,30 @@ struct Countdown: View {
                 end = nil
                 persist()
             }
-            else if let alarms = try? manager.alarms, !alarms.contains(where: { $0.id == timerID }) {
-                end = nil
-                problem = "The system alarm was canceled. Start the timer again."
-                persist()
-            }
         }
+        reconcileAlarm()
+    }
+
+    private func reconcileAlarm() {
+        // Read a fresh snapshot so a delayed cancellation cannot reset a replacement timer.
+        guard !busy, end != nil || paused,
+              let alarms = try? manager.alarms else { return }
+        let current = alarms.first { $0.id == timerID }
+        guard current == nil || current?.state == .alerting else { return }
+        let finished = current?.state == .alerting || (end.map { $0 <= Date() } ?? false)
+        left = finished ? 0 : total
+        end = nil
+        paused = false
+        if finished {
+            settings = false
+            editing = false
+            stopPreview()
+        }
+        persist()
     }
 
     private func cancelSignal() throws {
-        if let alarm = try manager.alarms.first(where: { $0.id == timerID }) {
-            if alarm.state == .alerting { try manager.stop(id: timerID) }
-            else { try manager.cancel(id: timerID) }
-        }
+        try StopTimerIntent.stop(timerID)
     }
 
     @MainActor private func startSignal(replacement: Int? = nil, saved: Bool = false) async {
@@ -115,7 +129,9 @@ struct Countdown: View {
             let deadline = Date().addingTimeInterval(Double(duration))
             let config = AlarmManager.AlarmConfiguration<TimerInfo>.timer(
                 duration: Double(duration), attributes: attributes, sound: .named(soundName))
-            _ = try await manager.schedule(id: timerID, configuration: config)
+            let newID = UUID()
+            _ = try await manager.schedule(id: newID, configuration: config)
+            timerID = newID
             if replacement != nil { fromPreset = saved }
             total = duration
             if fromPreset { used(duration) }
@@ -473,6 +489,12 @@ struct Countdown: View {
         }
         #if os(iOS)
         .disabled(busy)
+        .task {
+            for await _ in manager.alarmUpdates {
+                guard !Task.isCancelled else { break }
+                reconcileAlarm()
+            }
+        }
         .onChange(of: phase) { _, value in
             if value == .active { restore() } else { stopPreview() }
         }

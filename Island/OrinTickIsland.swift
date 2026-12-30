@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import AlarmKit
 import Foundation
 import SwiftUI
@@ -41,17 +42,36 @@ private struct Status: View {
     }
 }
 
+private struct StopControl: View {
+    let state: AlarmPresentationState
+
+    var body: some View {
+        Button(intent: StopTimerIntent(id: state.alarmID)) {
+            Label("Stop", systemImage: "stop.fill")
+                .font(.subheadline.bold())
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(.black)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(accent, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop timer")
+    }
+}
+
 @main
 struct OrinTickIsland: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<TimerInfo>.self) { context in
             HStack {
-                Status(state: context.state).font(.headline).foregroundStyle(.white)
-                Spacer()
-                Remaining(state: context.state)
-                    .font(.system(size: 36, weight: .medium, design: .rounded))
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 166)
+                VStack(alignment: .leading, spacing: 4) {
+                    Status(state: context.state).font(.subheadline).foregroundStyle(.white)
+                    Remaining(state: context.state)
+                        .font(.system(size: 34, weight: .medium, design: .rounded))
+                }
+                Spacer(minLength: 8)
+                StopControl(state: context.state).fixedSize()
             }
             .padding(20)
             .activityBackgroundTint(Color(white: 0.09))
@@ -62,9 +82,12 @@ struct OrinTickIsland: Widget {
                     Status(state: context.state).font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Remaining(state: context.state)
-                        .font(.system(size: 42, weight: .semibold, design: .rounded))
-                        .multilineTextAlignment(.center)
+                    HStack {
+                        Remaining(state: context.state)
+                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                        StopControl(state: context.state).fixedSize()
+                    }
+                    .padding(.horizontal, 8)
                 }
             } compactLeading: {
                 Status(state: context.state).labelStyle(.iconOnly).foregroundStyle(accent)

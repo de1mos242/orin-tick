@@ -40,3 +40,9 @@ security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocr
 The installer builds temporary empty targets to let Xcode register the device and request two matching profiles. It changes the downloaded app and widget identifiers in a temporary directory, signs both with Keychain, verifies the signatures, and installs the release binaries using devicectl. It never requests your Apple Account password. Keep the same team for updates. Personal Team profiles typically expire after seven days. Rerun the installer to renew. If prompted, trust your developer identity on the phone under Settings → General → VPN & Device Management.
 
 Use `python3 install.py --check path/to/OrinTick-unsigned.ipa` to validate packaging and compile only the unsigned helper without a phone or account.
+
+## Timer controls and sound
+
+Tap Stop on the Lock Screen or in the expanded Dynamic Island to cancel the countdown. A compact Dynamic Island can be expanded by touching and holding it. When the alarm rings, iOS presents the system stop control.
+
+Preview Sound uses media playback, including in Silent Mode. The preview can sound louder or quieter than the actual alarm. Turn up media volume if needed. Switching to a different sound or leaving Settings stops the preview.
