@@ -54,6 +54,8 @@ jobs:
           mkdir Payload
           ditto "$app" Payload/OrinTick.app
           ditto -c -k --keepParent Payload OrinTick-unsigned.ipa
+      - name: Validate the Mac installer with the packaged IPA
+        run: python3 Installer/install.py --check OrinTick-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: OrinTick-unsigned

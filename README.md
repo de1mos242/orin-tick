@@ -19,3 +19,24 @@ Each successful build of `master` publishes [a GitHub release](https://github.co
 ## Verification
 
 Run `python3 Tests/sounds.py` to check project references, widget embedding and all 80 WAV files. The browser checks in Tests require a running SwiftUI preview on port 3621, Chromium, Playwright and Pillow. Check alarm delivery, sound levels, lock screen controls and Dynamic Island on a compatible iPhone.
+
+## Install a release using a Mac
+
+Use a Mac where you are allowed to sign personal apps. You need full Xcode 26 or newer, a personal Apple Account in Xcode Settings → Accounts, and a trusted iPhone with Developer Mode enabled. Select your Personal Team and create an Apple Development certificate under Manage Certificates if needed. Do not select an employer's team.
+
+Download the [installer folder](https://github.com/de1mos242/orin-tick/tree/master/Installer) or use it from a checkout. Run one of these commands from that folder:
+
+```sh
+python3 install.py ~/Downloads/OrinTick-unsigned.ipa
+python3 install.py
+```
+
+With no file argument, the installer downloads the latest unsigned IPA. Choose the iPhone and enter your personal Team ID. You can also pass it with `--team ABCDE12345`. For a development certificate, the subject's organizational unit (OU) contains the team ID:
+
+```sh
+security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -noout
+```
+
+The installer builds temporary empty targets to let Xcode register the device and request two matching profiles. It changes the downloaded app and widget identifiers in a temporary directory, signs both with Keychain, verifies the signatures, and installs the release binaries using devicectl. It never requests your Apple Account password. Keep the same team for updates. Personal Team profiles typically expire after seven days. Rerun the installer to renew. If prompted, trust your developer identity on the phone under Settings → General → VPN & Device Management.
+
+Use `python3 install.py --check path/to/OrinTick-unsigned.ipa` to validate packaging and compile only the unsigned helper without a phone or account.
