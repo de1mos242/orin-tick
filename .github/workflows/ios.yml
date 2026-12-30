@@ -1,0 +1,56 @@
+name: Orin Tick iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer="$(python3 - <<'PY'
+          import pathlib, re
+          paths = list(pathlib.Path('/Applications').glob('Xcode_26*.app'))
+          def version(p):
+              return tuple(map(int, re.findall(r'\d+', p.name)))
+          print(max((p for p in paths if re.fullmatch(r'Xcode_26(?:\.\d+)*\.app', p.name)), key=version) / 'Contents/Developer')
+          PY
+          )"
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+      - name: Validate project and sounds
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          plutil -lint Info.plist Island/Info.plist OrinTick.xcodeproj/project.pbxproj
+          python3 Tests/sounds.py
+      - name: Build app and widget for iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project OrinTick.xcodeproj -target OrinTick -configuration Release \
+            -sdk iphoneos ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO "SYMROOT=$RUNNER_TEMP/products" build
+          app="$RUNNER_TEMP/products/Release-iphoneos/OrinTick.app"
+          test -x "$app/OrinTick"
+          test -x "$app/PlugIns/OrinTickIsland.appex/OrinTickIsland"
+          for file in Sounds/*.wav; do cmp "$file" "$app/$(basename "$file")"; done
+          mkdir Payload
+          ditto "$app" Payload/OrinTick.app
+          ditto -c -k --keepParent Payload OrinTick-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OrinTick-unsigned
+          path: OrinTick-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
