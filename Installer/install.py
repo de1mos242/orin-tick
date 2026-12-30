@@ -69,6 +69,9 @@ def provision(tmp, team, device, check):
     project = work / "Signing.xcodeproj"
     project.mkdir()
     shutil.copyfile(ROOT / project.name / "project.pbxproj", project / "project.pbxproj")
+    scheme = Path("xcshareddata/xcschemes/OrinTick.xcscheme")
+    (project / scheme).parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / project.name / scheme, project / scheme)
     flags = ["CODE_SIGNING_ALLOWED=NO"] if check else [
         "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration"]
     run("xcodebuild", "-quiet", "-project", project, "-scheme", "OrinTick",

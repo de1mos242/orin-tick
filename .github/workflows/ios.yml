@@ -16,7 +16,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git init --object-format=sha256
+          git init -b master --object-format=sha256
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
@@ -72,11 +72,12 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Download the verified iPhone build
-        uses: actions/download-artifact@v8
-        with:
-          name: OrinTick-unsigned
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name OrinTick-unsigned
       - name: Publish the unsigned IPA
         env:
           GH_TOKEN: ${{ github.token }}
