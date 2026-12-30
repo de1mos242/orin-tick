@@ -65,19 +65,32 @@ private extension View {
 private struct TimerDial: View {
     let theme: Palette
     let size: CGFloat
-    let fraction: CGFloat
+    let deadline: Date?
+    let duration: Int
+    let remaining: TimeInterval
     let digits: String
     let status: String
+
+    private func arc(seconds: TimeInterval) -> some View {
+        let fraction = min(1, max(0, seconds / Double(duration)))
+        return Circle().trim(from: 0, to: CGFloat(fraction))
+            .stroke(theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            .rotationEffect(.degrees(-90)).padding(10)
+            .shadow(color: theme.accent.opacity(0.6), radius: 5)
+    }
 
     var body: some View {
         ZStack {
             Circle().fill(theme.light ? Color.white.opacity(0.28) : Color.black.opacity(0.24))
                 .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 1.5))
             Circle().stroke(theme.ink.opacity(0.13), lineWidth: 7).padding(10)
-            Circle().trim(from: 0, to: fraction)
-                .stroke(theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90)).padding(10)
-                .shadow(color: theme.accent.opacity(0.6), radius: 5)
+            if let deadline {
+                TimelineView(.animation) { frame in
+                    arc(seconds: deadline.timeIntervalSince(frame.date))
+                }
+            } else {
+                arc(seconds: remaining)
+            }
             Path { path in
                 let center = size / 2
                 for index in 0..<60 {
@@ -107,6 +120,15 @@ struct Countdown: View {
     @State private var left = 90
     @State private var end: Date?
     @State private var paused = false
+    @State private var pausedSeconds: TimeInterval = 0
+    private var remaining: TimeInterval { paused ? pausedSeconds : Double(left) }
+
+    private func freeze(at deadline: Date) {
+        pausedSeconds = min(Double(total), max(0, deadline.timeIntervalSinceNow))
+        left = Int(pausedSeconds.rounded(.up))
+        end = nil
+        paused = pausedSeconds > 0
+    }
     @State private var editing = false
     @State private var original: Int?
     @State private var manage = false
@@ -133,7 +155,7 @@ struct Countdown: View {
         defaults.set(!fromPreset, forKey: "temporary")
         defaults.set(paused, forKey: "paused")
         defaults.set(total, forKey: "duration")
-        defaults.set(left, forKey: "remaining")
+        defaults.set(remaining, forKey: "remaining")
         defaults.set(end, forKey: "deadline")
     }
 
@@ -144,7 +166,8 @@ struct Countdown: View {
         fromPreset = !defaults.bool(forKey: "temporary")
         paused = defaults.bool(forKey: "paused")
         total = defaults.integer(forKey: "duration")
-        left = defaults.integer(forKey: "remaining")
+        pausedSeconds = defaults.double(forKey: "remaining")
+        left = Int(pausedSeconds.rounded(.up))
         end = defaults.object(forKey: "deadline") as? Date
         if let deadline = end {
             left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
@@ -190,8 +213,8 @@ struct Countdown: View {
             if replacement == nil, paused, let current = try manager.alarms.first(where: { $0.id == timerID }),
                current.state == .paused, left > 0 {
                 try manager.resume(id: timerID)
+                end = Date().addingTimeInterval(remaining)
                 paused = false
-                end = Date().addingTimeInterval(Double(left))
                 persist()
                 return
             }
@@ -332,21 +355,19 @@ struct Countdown: View {
         if let deadline = end {
             do { try manager.pause(id: timerID) }
             catch { problem = error.localizedDescription; return }
-            left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
-            end = nil
-            paused = true
+            freeze(at: deadline)
             persist()
         } else {
             busy = true
             Task { await startSignal() }
         }
         #else
-        if end != nil { end = nil; paused = true }
+        if let deadline = end { freeze(at: deadline) }
         else {
             if !paused && fromPreset { used(total) }
-            paused = false
             if left == 0 { left = total }
-            end = Date().addingTimeInterval(Double(left))
+            end = Date().addingTimeInterval(remaining)
+            paused = false
         }
         #endif
     }
@@ -619,7 +640,8 @@ struct Countdown: View {
                         key("Cancel") { editing = false }
                     } else {
                         TimerDial(theme: theme, size: dialSize,
-                                  fraction: CGFloat(left) / CGFloat(total), digits: clock(left),
+                                  deadline: end, duration: total, remaining: remaining,
+                                  digits: clock(left),
                                   status: left == 0 ? "Time’s up" : paused ? "Paused" : "")
                         Spacer()
                         VStack(spacing: 10) {

@@ -53,32 +53,39 @@ with sync_playwright() as w:
     assert digits() != minute
     print('PASS one-tap start and recency')
     tap(175,323)
-    assert first() and digits() == initial
+    replacement = snap()
+    assert replacement.getpixel((221,646))[2] > 230
+    assert replacement.crop((230,325,470,393)).tobytes() == initial
     p.wait_for_timeout(1250)
     assert digits() != initial
     print('PASS replacement')
     tap(106,392)
     tap(246,61)
-    tap(218,166)
+    for _ in range(3):
+        tap(218,166)
     tap(174,334)
-    short = digits()
-    assert short != initial and ring()
-    p.wait_for_timeout(1300)
+    started = snap()
+    short = started.crop((230,325,470,393)).tobytes()
+    assert short != initial and started.getpixel((350,495))[2] > 230
+    p.wait_for_timeout(3300)
     assert not ring() and digits() != short
     zero = digits()
     p.wait_for_timeout(1100)
     assert digits() == zero
     print('PASS finish')
     tap(198,392)
-    assert ring() and digits() == short
-    p.wait_for_timeout(1300)
+    repeated = snap()
+    assert repeated.getpixel((350,495))[2] > 230
+    assert repeated.crop((230,325,470,393)).tobytes() == short
+    p.wait_for_timeout(3300)
     assert digits() == zero
     print('PASS repeat')
     noHighlight = grid()
     tap(246,61)
-    tap(218,166)
+    for _ in range(3):
+        tap(218,166)
     tap(174,334)
-    p.wait_for_timeout(1300)
+    p.wait_for_timeout(3300)
     assert grid() == noHighlight and digits() == zero and not first()
     print('PASS one-off without promotion')
     hold(175,323)
