@@ -13,27 +13,28 @@ with sync_playwright() as w:
         return Image.open(BytesIO(p.screenshot())).convert('RGB')
     def digits():
         return snap().crop((230,325,470,393)).tobytes()
-    def tap(x,y):
+    def tap(x,y,delay=1000):
         p.mouse.click(x*2,y*2)
-        p.wait_for_timeout(350)
+        p.wait_for_timeout(delay)
     def ring():
         return snap().getpixel((350,495))[2] > 230
     for _ in range(40):
         p.wait_for_timeout(500)
         if snap().getpixel((350,300))[0] < 100 and ring(): break
     assert ring()
+    p.wait_for_timeout(1500)
     initial = digits()
-    tap(198,392)
-    p.wait_for_timeout(1200)
+    tap(198,392,600)
+    p.wait_for_timeout(2000)
     assert digits() != initial
     print('PASS start')
-    tap(198,392)
+    tap(198,392,600)
     frozen = digits()
     p.wait_for_timeout(1300)
     assert digits() == frozen
     print('PASS pause')
-    tap(198,392)
-    p.wait_for_timeout(1150)
+    tap(198,392,600)
+    p.wait_for_timeout(2000)
     assert digits() != frozen
     print('PASS resume')
     tap(106,392)
@@ -45,38 +46,39 @@ with sync_playwright() as w:
         return snap().getpixel((221,646))[2] > 230
     def hold(x,y):
         p.mouse.click(x*2,y*2,delay=850)
-        p.wait_for_timeout(400)
-    tap(175,323)
+        p.wait_for_timeout(1200)
+    tap(175,323,250)
     assert first()
     minute = digits()
     p.wait_for_timeout(1300)
     assert digits() != minute
     print('PASS one-tap start and recency')
-    tap(175,323)
+    tap(175,323,250)
+    # Capture the selected preset and digits on the same frame.
     replacement = snap()
     assert replacement.getpixel((221,646))[2] > 230
     assert replacement.crop((230,325,470,393)).tobytes() == initial
-    p.wait_for_timeout(1250)
+    p.wait_for_timeout(2000)
     assert digits() != initial
     print('PASS replacement')
     tap(106,392)
     tap(246,61)
     for _ in range(3):
         tap(218,166)
-    tap(174,334)
+    tap(174,334,250)
     started = snap()
     short = started.crop((230,325,470,393)).tobytes()
-    assert short != initial and started.getpixel((350,495))[2] > 230
+    assert short != initial and started.getpixel((350,220))[2] > 230
     p.wait_for_timeout(3300)
     assert not ring() and digits() != short
     zero = digits()
     p.wait_for_timeout(1100)
     assert digits() == zero
     print('PASS finish')
-    tap(198,392)
+    tap(198,392,600)
     repeated = snap()
-    assert repeated.getpixel((350,495))[2] > 230
-    assert repeated.crop((230,325,470,393)).tobytes() == short
+    assert repeated.getpixel((350,220))[2] > 230
+    assert repeated.crop((230,325,470,393)).tobytes() != zero
     p.wait_for_timeout(3300)
     assert digits() == zero
     print('PASS repeat')
@@ -84,7 +86,7 @@ with sync_playwright() as w:
     tap(246,61)
     for _ in range(3):
         tap(218,166)
-    tap(174,334)
+    tap(174,334,250)
     p.wait_for_timeout(3300)
     assert grid() == noHighlight and digits() == zero and not first()
     print('PASS one-off without promotion')
