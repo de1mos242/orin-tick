@@ -2,7 +2,10 @@ import AlarmKit
 import AppIntents
 import Foundation
 
-struct TimerInfo: AlarmMetadata {}
+struct TimerInfo: AlarmMetadata {
+    // Older activities have no palette metadata.
+    let accentRGB: Int?
+}
 
 struct StopTimerIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Stop Timer"

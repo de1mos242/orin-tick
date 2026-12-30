@@ -5,9 +5,15 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-private let accent = Color(red: 0.79, green: 0.98, blue: 0.33)
+private func timerAccent(_ attributes: AlarmAttributes<TimerInfo>) -> Color {
+    let value = attributes.metadata?.accentRGB ?? 0xCDFF58
+    return Color(red: Double(value >> 16) / 255,
+                 green: Double((value >> 8) & 255) / 255,
+                 blue: Double(value & 255) / 255)
+}
 
 private struct Remaining: View {
+    let accent: Color
     let state: AlarmPresentationState
     var body: some View {
         Group {
@@ -43,6 +49,7 @@ private struct Status: View {
 }
 
 private struct StopControl: View {
+    let accent: Color
     let state: AlarmPresentationState
 
     var body: some View {
@@ -67,15 +74,15 @@ struct OrinTickIsland: Widget {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Status(state: context.state).font(.subheadline).foregroundStyle(.white)
-                    Remaining(state: context.state)
+                    Remaining(accent: timerAccent(context.attributes), state: context.state)
                         .font(.system(size: 34, weight: .medium, design: .rounded))
                 }
                 Spacer(minLength: 8)
-                StopControl(state: context.state).fixedSize()
+                StopControl(accent: timerAccent(context.attributes), state: context.state).fixedSize()
             }
             .padding(20)
             .activityBackgroundTint(Color(white: 0.09))
-            .activitySystemActionForegroundColor(accent)
+            .activitySystemActionForegroundColor(timerAccent(context.attributes))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
@@ -83,20 +90,20 @@ struct OrinTickIsland: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
-                        Remaining(state: context.state)
+                        Remaining(accent: timerAccent(context.attributes), state: context.state)
                             .font(.system(size: 36, weight: .semibold, design: .rounded))
-                        StopControl(state: context.state).fixedSize()
+                        StopControl(accent: timerAccent(context.attributes), state: context.state).fixedSize()
                     }
                     .padding(.horizontal, 8)
                 }
             } compactLeading: {
-                Status(state: context.state).labelStyle(.iconOnly).foregroundStyle(accent)
+                Status(state: context.state).labelStyle(.iconOnly).foregroundStyle(timerAccent(context.attributes))
             } compactTrailing: {
-                Remaining(state: context.state).font(.caption.bold()).frame(width: 50)
+                Remaining(accent: timerAccent(context.attributes), state: context.state).font(.caption.bold()).frame(width: 50)
             } minimal: {
-                Remaining(state: context.state).font(.system(size: 10, weight: .bold)).frame(width: 32)
+                Remaining(accent: timerAccent(context.attributes), state: context.state).font(.system(size: 10, weight: .bold)).frame(width: 32)
             }
-            .keylineTint(accent)
+            .keylineTint(timerAccent(context.attributes))
         }
     }
 }

@@ -46,3 +46,9 @@ Use `python3 install.py --check path/to/OrinTick-unsigned.ipa` to validate packa
 Tap Stop on the Lock Screen or in the expanded Dynamic Island to cancel the countdown. A compact Dynamic Island can be expanded by touching and holding it. When the alarm rings, iOS presents the system stop control.
 
 Preview Sound uses media playback, including in Silent Mode. The preview can sound louder or quieter than the actual alarm. Turn up media volume if needed. Switching to a different sound or leaving Settings stops the preview.
+
+## Appearance
+
+Open Settings → Appearance to preview a palette. The selection is saved on the iPhone. Dusk, Lagoon, Apricot, Moss and Glacier are joined by five palettes inspired by editor themes: Darcula, Monokai, IntelliJ Light, Nord and Solarized. The app updates immediately. Each Live Activity retains the accent selected when its countdown started.
+
+Native controls use Liquid Glass on iOS 26. The browser preview uses translucent shapes instead.

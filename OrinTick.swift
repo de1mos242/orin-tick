@@ -10,9 +10,98 @@ import ActivityKit
     var body: some Scene { WindowGroup { Countdown() } }
 }
 
+private func rgb(_ value: Int) -> Color {
+    Color(red: Double(value >> 16) / 255,
+          green: Double((value >> 8) & 255) / 255,
+          blue: Double(value & 255) / 255)
+}
+
+private struct Palette {
+    let name: String
+    let sky, middle, glow, base, highlight: Int
+    var light = false
+    var ink: Color { light ? rgb(0x101c38) : .white }
+    var accent: Color { rgb(highlight) }
+    var selectedInk: Color { light ? .white : rgb(0x101425) }
+    var activityColor: Int { light ? glow : highlight }
+    var backdrop: LinearGradient {
+        LinearGradient(gradient: Gradient(stops: [
+            .init(color: rgb(sky), location: 0.1),
+            .init(color: rgb(middle), location: 0.42),
+            .init(color: rgb(glow), location: 0.59),
+            .init(color: rgb(middle), location: 0.74),
+            .init(color: rgb(base), location: 0.98)
+        ]), startPoint: UnitPoint(x: 0.1, y: 0.02), endPoint: UnitPoint(x: 0.9, y: 0.98))
+    }
+
+    static let all = [
+        Palette(name: "Dusk", sky: 0x0D1038, middle: 0x493389, glow: 0xEE8C9F, base: 0x1C123F, highlight: 0xEAC6FF),
+        Palette(name: "Lagoon", sky: 0x021F30, middle: 0x005965, glow: 0x2FD5BA, base: 0x03232D, highlight: 0x7CFFE6),
+        Palette(name: "Apricot", sky: 0xFFF7EF, middle: 0xFFE2CF, glow: 0xFFA687, base: 0xFFF2E6, highlight: 0xBA4205, light: true),
+        Palette(name: "Moss", sky: 0x0D1915, middle: 0x244431, glow: 0x92AE43, base: 0x112217, highlight: 0xCDFF58),
+        Palette(name: "Glacier", sky: 0xF5F9FF, middle: 0xCEDFFF, glow: 0x8ABFFF, base: 0xDAEAFF, highlight: 0x124ED5, light: true),
+        Palette(name: "Darcula", sky: 0x202124, middle: 0x31343A, glow: 0x546F8A, base: 0x2B2B2B, highlight: 0xFFAA64),
+        Palette(name: "Monokai", sky: 0x22241F, middle: 0x39362E, glow: 0xB72861, base: 0x21221D, highlight: 0xA6E22E),
+        Palette(name: "IntelliJ Light", sky: 0xFFFFFF, middle: 0xEFF0F3, glow: 0xACC8FF, base: 0xF7F8FA, highlight: 0x254EBA, light: true),
+        Palette(name: "Nord", sky: 0x242C3B, middle: 0x3B4A61, glow: 0x648C9C, base: 0x2E3440, highlight: 0x8FDFED),
+        Palette(name: "Solarized", sky: 0x002B36, middle: 0x073642, glow: 0x267F80, base: 0x00212D, highlight: 0xFFD05D)
+    ]
+}
+
+private extension View {
+    func glassSurface(_ theme: Palette, radius: CGFloat, selected: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let tint = selected ? theme.accent : (theme.light ? Color.white.opacity(0.39) : Color.black.opacity(0.2))
+        #if os(iOS)
+        return self.background(selected ? theme.accent : Color.clear, in: shape)
+            .glassEffect(.regular.tint(tint), in: shape)
+        #else
+        return self.background(tint).background(Color.white.opacity(0.12)).clipShape(shape)
+            .overlay(shape.stroke(Color.white.opacity(0.45), lineWidth: 1))
+        #endif
+    }
+}
+
+private struct TimerDial: View {
+    let theme: Palette
+    let size: CGFloat
+    let fraction: CGFloat
+    let digits: String
+    let status: String
+
+    var body: some View {
+        ZStack {
+            Circle().fill(theme.light ? Color.white.opacity(0.28) : Color.black.opacity(0.24))
+                .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 1.5))
+            Circle().stroke(theme.ink.opacity(0.13), lineWidth: 7).padding(10)
+            Circle().trim(from: 0, to: fraction)
+                .stroke(theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(-90)).padding(10)
+                .shadow(color: theme.accent.opacity(0.6), radius: 5)
+            Path { path in
+                let center = size / 2
+                for index in 0..<60 {
+                    let angle = Double(index) * Double.pi / 30
+                    let r = center - 21
+                    let inner = r - (index % 5 == 0 ? 9 : 4)
+                    path.move(to: CGPoint(x: center + r * cos(angle), y: center + r * sin(angle)))
+                    path.addLine(to: CGPoint(x: center + inner * cos(angle), y: center + inner * sin(angle)))
+                }
+            }.stroke(theme.ink.opacity(0.8), lineWidth: 1.4)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            Text(digits).font(.system(size: size * 0.238, weight: .medium, design: .rounded))
+                .monospacedDigit()
+            if !status.isEmpty {
+                Text(status).font(.system(size: 14, weight: .medium)).offset(y: size * 0.17)
+            }
+        }.frame(width: size, height: size)
+    }
+}
+
 struct Countdown: View {
-    let lime = Color(red: 0.79, green: 0.98, blue: 0.33)
-    let panel = Color(red: 0.16, green: 0.17, blue: 0.19)
+    @State private var themeName = "Dusk"
+    @State private var choosing = false
+    private var theme: Palette { Palette.all.first { $0.name == themeName } ?? Palette.all[0] }
     @State private var presets = [30, 60, 90, 180, 300, 600]
     @State private var total = 90
     @State private var left = 90
@@ -125,7 +214,7 @@ struct Countdown: View {
                 countdown: .init(title: "Timer", pauseButton: pause),
                 paused: .init(title: "Pause", resumeButton: resume))
             let attributes = AlarmAttributes(presentation: presentation,
-                                             metadata: TimerInfo(), tintColor: lime)
+                                             metadata: TimerInfo(accentRGB: theme.activityColor), tintColor: rgb(theme.activityColor))
             let deadline = Date().addingTimeInterval(Double(duration))
             let config = AlarmManager.AlarmConfiguration<TimerInfo>.timer(
                 duration: Double(duration), attributes: attributes, sound: .named(soundName))
@@ -199,9 +288,9 @@ struct Countdown: View {
     func preset(_ t: Int) -> some View {
         let active = fromPreset && total == t
         let label = Text(clock(t)).font(.system(size: 19, weight: .semibold))
-            .foregroundColor(active ? .black : .white)
+            .foregroundColor(active ? theme.selectedInk : theme.ink)
             .frame(maxWidth: .infinity).frame(height: 54)
-            .background(active ? lime : panel).cornerRadius(18)
+            .glassSurface(theme, radius: 27, selected: active)
             .contentShape(Rectangle())
         #if os(iOS)
         return label.gesture(LongPressGesture(minimumDuration: 0.5).exclusively(before: TapGesture())
@@ -265,15 +354,15 @@ struct Countdown: View {
     func key(_ title: String, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 19, weight: .semibold))
-                .foregroundColor(active ? .black : .white)
+                .foregroundColor(active ? theme.selectedInk : theme.ink)
                 .frame(maxWidth: .infinity).frame(height: 54)
-                .background(active ? lime : panel).cornerRadius(18)
+                .glassSurface(theme, radius: 27, selected: active)
         }.buttonStyle(.plain)
     }
 
     func adjust(_ label: String, value: Binding<Int>, limit: Int) -> some View {
         VStack(spacing: 16) {
-            Text(label).foregroundColor(.gray)
+            Text(label).foregroundColor(theme.ink.opacity(0.82))
             key("+") { value.wrappedValue = (value.wrappedValue + 1) % limit }
             Text(String(value.wrappedValue)).font(.system(size: 50, weight: .medium))
             key("−") { value.wrappedValue = (value.wrappedValue + limit - 1) % limit }
@@ -347,8 +436,82 @@ struct Countdown: View {
         #endif
     }
 
+    private func themeButton(_ item: Palette) -> some View {
+        Button(action: {
+            themeName = item.name
+            #if os(iOS)
+            UserDefaults.standard.set(item.name, forKey: "appearance")
+            #endif
+        }) {
+            HStack(spacing: 8) {
+                Circle().trim(from: 0.1, to: 0.95)
+                    .stroke(item.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 23, height: 23)
+                Text(item.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if themeName == item.name { Text("✓").font(.headline) }
+            }
+            .foregroundColor(item.ink).padding(.horizontal, 12).frame(height: 76)
+            .background((item.light ? Color.white : Color.black).opacity(0.22))
+            .background(item.backdrop)
+            .clipShape(RoundedRectangle(cornerRadius: 19))
+            .overlay(RoundedRectangle(cornerRadius: 19).stroke(
+                themeName == item.name ? theme.ink : Color.white.opacity(0.35),
+                lineWidth: themeName == item.name ? 3 : 1))
+        }.buttonStyle(.plain)
+    }
+
+    private var gallery: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("Appearance").font(.system(size: 29, weight: .bold))
+                Spacer()
+                Button(action: { choosing = false }) { Text("Done").frame(height: 44) }
+            }
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(0..<(Palette.all.count / 2), id: \.self) { row in
+                        HStack(spacing: 12) {
+                            themeButton(Palette.all[row * 2])
+                            themeButton(Palette.all[row * 2 + 1])
+                        }
+                    }
+                }.padding(3)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 14) {
+            Button(action: { select(total) }) {
+                #if os(iOS)
+                Image(systemName: left == 0 ? "stop.fill" : "arrow.counterclockwise")
+                    .font(.title2).frame(width: 62, height: 62)
+                #else
+                Text(left == 0 ? "■" : "↺").font(.title).frame(width: 62, height: 62)
+                #endif
+            }.buttonStyle(.plain).glassSurface(theme, radius: 31)
+                .accessibilityLabel(left == 0 ? "Stop" : "Reset")
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    #if os(iOS)
+                    Image(systemName: end == nil ? "play.fill" : "pause.fill")
+                    #else
+                    Text(end == nil ? "▶" : "Ⅱ")
+                    #endif
+                    Text(end != nil ? "Pause" : left == 0 ? "Repeat" : paused ? "Resume" : "Start")
+                }
+                .font(.system(size: 23, weight: .semibold))
+                .foregroundColor(theme.light ? theme.selectedInk : theme.ink)
+                .frame(maxWidth: .infinity).frame(height: 62)
+                .contentShape(Capsule())
+            }.buttonStyle(.plain).glassSurface(theme, radius: 31, selected: theme.light)
+        }
+    }
+
     private var soundSettings: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             HStack {
                 Text("Settings").font(.system(size: 30, weight: .bold))
                 Spacer()
@@ -357,9 +520,20 @@ struct Countdown: View {
                     stopPreview()
                     #endif
                     settings = false
-                }) { Text("Done").foregroundColor(lime).frame(height: 44) }
+                }) { Text("Done").foregroundColor(theme.ink).frame(height: 44) }
             }
-            Spacer()
+            Button(action: {
+                #if os(iOS)
+                stopPreview()
+                #endif
+                choosing = true
+            }) {
+                HStack {
+                    Text("Appearance").font(.headline)
+                    Spacer()
+                    Text(theme.name + "  ›")
+                }.padding(.horizontal, 18).frame(height: 54).glassSurface(theme, radius: 27)
+            }.buttonStyle(.plain)
             HStack { Text("Sound").font(.headline); Spacer() }
             ForEach(0..<tones.count, id: \.self) { i in
                 key(tones[i], active: tone == i) { updateSound(i, level) }
@@ -368,126 +542,135 @@ struct Countdown: View {
             HStack {
                 Text("Alarm Volume").font(.headline)
                 Spacer()
-                Text(String(level) + "%").font(.title2).foregroundColor(lime)
+                Text(String(level) + "%").font(.title2).foregroundColor(theme.ink)
             }
             HStack {
                 key("−") { updateSound(tone, level - 5) }
                 key("+") { updateSound(tone, level + 5) }
             }
             Text("Applies to the next timer. Your iPhone volume stays the same.")
-                .font(.system(size: 15)).foregroundColor(.gray)
+                .font(.system(size: 15)).foregroundColor(theme.ink.opacity(0.82))
             Spacer()
             #if os(iOS)
             key(player == nil ? "Preview Sound" : "Stop Preview", active: true) { listen() }
             Text("Preview uses media volume, even in Silent Mode. Alarm volume may differ.")
-                .font(.footnote).foregroundColor(.gray)
+                .font(.footnote).foregroundColor(theme.ink.opacity(0.82))
             #else
-            Text("Sound preview is available on iPhone").font(.system(size: 15)).foregroundColor(lime)
+            Text("Sound preview is available on iPhone").font(.system(size: 15)).foregroundColor(theme.ink)
             #endif
         }
     }
 
-    var body: some View {
-        ZStack {
-            Color(red: 0.065, green: 0.07, blue: 0.085).ignoresSafeArea()
+    private func screen(_ dialSize: CGFloat) -> some View {
+        Group {
             if settings {
-                soundSettings.foregroundColor(.white).padding(22)
+                if choosing { gallery }
+                else { ScrollView { soundSettings } }
             } else {
-            VStack(spacing: 18) {
-                HStack {
-                    Text(editing ? (original == nil ? "New Timer" : "Preset") : "Timer").font(.system(size: 32, weight: .bold))
-                    Spacer()
-                    if !editing {
-                        Button(action: { settings = true }) {
-                            #if os(iOS)
-                            Image(systemName: "gearshape").font(.title2).foregroundColor(lime)
-                                .frame(width: 46, height: 46).background(panel).clipShape(Circle())
-                                .accessibilityLabel("Settings")
-                            #else
-                            Text("⚙").font(.system(size: 26)).foregroundColor(lime)
-                                .frame(width: 46, height: 46).background(panel).clipShape(Circle())
-                            #endif
-                        }
-                        Button(action: { edit(nil) }) {
-                            Text("+").font(.system(size: 30)).foregroundColor(lime)
-                                .frame(width: 46, height: 46).background(panel).clipShape(Circle())
-                        }
-                    }
-                }
-                Spacer()
-                if editing {
-                    HStack(spacing: 20) {
-                        adjust("Minutes", value: $minutes, limit: 100)
-                        adjust("Seconds", value: $seconds, limit: 60)
-                    }
-                    Spacer()
-                    let t = minutes * 60 + seconds
-                    let duplicate = presets.contains(t) && original != t
-                    if original == nil {
-                        key("Start Once", active: t > 0) { launch(t, saved: false) }
-                    }
-                    key(duplicate ? "Already Saved" : original == nil ? "Save as Preset" : "Save",
-                        active: original != nil && t > 0 && !duplicate) {
-                        if t > 0 && !duplicate { finishEdit(t) }
-                    }
-                    if original != nil {
-                        if t > 0 && t != original && !duplicate {
-                            key("Save as Copy") {
-                                presets.append(t)
-                                storePresets()
-                                editing = false
+                VStack(spacing: 12) {
+                    HStack {
+                        Text(editing ? (original == nil ? "New Timer" : "Preset") : "Timer").font(.system(size: 32, weight: .bold))
+                        Spacer()
+                        if !editing {
+                            Button(action: { choosing = false; settings = true }) {
+                                #if os(iOS)
+                                Image(systemName: "gearshape").font(.title2).foregroundColor(theme.ink)
+                                    .frame(width: 46, height: 46).glassSurface(theme, radius: 23)
+                                    .accessibilityLabel("Settings")
+                                #else
+                                Text("⚙").font(.system(size: 26)).foregroundColor(theme.ink)
+                                    .frame(width: 46, height: 46).glassSurface(theme, radius: 23)
+                                #endif
+                            }
+                            Button(action: { edit(nil) }) {
+                                Text("+").font(.system(size: 30)).foregroundColor(theme.ink)
+                                    .frame(width: 46, height: 46).glassSurface(theme, radius: 23)
                             }
                         }
-                        Button(action: { finishEdit(nil) }) {
-                            Text("Delete Preset").foregroundColor(.red).frame(height: 44)
-                        }
                     }
-                    key("Cancel") { editing = false }
-                } else {
-                    ZStack {
-                        Circle().stroke(panel, lineWidth: 12)
-                        Circle().trim(from: 0, to: CGFloat(left) / CGFloat(total))
-                            .stroke(lime, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        VStack(spacing: 8) {
-                            Text(clock(left)).font(.system(size: 72, weight: .medium, design: .rounded)).monospacedDigit()
-                            Text(left == 0 ? "Time’s up" : end != nil ? "Running" : paused ? "Paused" : "Minutes · Seconds")
-                                .font(.system(size: 15)).foregroundColor(lime)
-                        }
-                    }.frame(width: 278, height: 278)
                     Spacer()
-                    HStack(spacing: 12) {
-                        key(left == 0 ? "Stop" : "Reset") { select(total) }
-                        key(end != nil ? "Pause" : left == 0 ? "Repeat" : paused ? "Resume" : "Start", active: true) { toggle() }
-                    }
-                    HStack {
-                        Text("Presets").font(.system(size: 21, weight: .bold))
-                        Spacer()
-                        Button(action: { manage.toggle() }) {
-                            Text(manage ? "Done" : "Edit").foregroundColor(lime)
+                    if editing {
+                        HStack(spacing: 20) {
+                            adjust("Minutes", value: $minutes, limit: 100)
+                            adjust("Seconds", value: $seconds, limit: 60)
                         }
-                    }
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            if presets.isEmpty { Text("Tap + to add a preset").foregroundColor(.gray) }
-                            ForEach(0..<((presets.count + 2) / 3), id: \.self) { row in
-                                HStack(spacing: 10) {
-                                    ForEach(0..<3, id: \.self) { col in
-                                        let i = row * 3 + col
-                                        if i < presets.count {
-                                            let t = presets[i]
-                                            preset(t)
-                                        } else { Color.clear.frame(maxWidth: .infinity) }
-                                    }
+                        Spacer()
+                        let t = minutes * 60 + seconds
+                        let duplicate = presets.contains(t) && original != t
+                        if original == nil {
+                            key("Start Once", active: t > 0) { launch(t, saved: false) }
+                        }
+                        key(duplicate ? "Already Saved" : original == nil ? "Save as Preset" : "Save",
+                            active: original != nil && t > 0 && !duplicate) {
+                            if t > 0 && !duplicate { finishEdit(t) }
+                        }
+                        if original != nil {
+                            if t > 0 && t != original && !duplicate {
+                                key("Save as Copy") {
+                                    presets.append(t)
+                                    storePresets()
+                                    editing = false
                                 }
                             }
+                            Button(action: { finishEdit(nil) }) {
+                                Text("Delete Preset").foregroundColor(theme.light ? rgb(0x9C1732) : rgb(0xFFB5B8)).frame(height: 44)
+                            }
                         }
-                    }.frame(height: 120)
+                        key("Cancel") { editing = false }
+                    } else {
+                        TimerDial(theme: theme, size: dialSize,
+                                  fraction: CGFloat(left) / CGFloat(total), digits: clock(left),
+                                  status: left == 0 ? "Time’s up" : paused ? "Paused" : "")
+                        Spacer()
+                        VStack(spacing: 10) {
+                            HStack {
+                                Text("Presets").font(.system(size: 21, weight: .bold))
+                                Spacer()
+                                Button(action: { manage.toggle() }) {
+                                    Text(manage ? "Done" : "Edit").foregroundColor(theme.ink)
+                                }
+                            }
+                            ScrollView {
+                                VStack(spacing: 10) {
+                                    if presets.isEmpty { Text("Tap + to add a preset").foregroundColor(theme.ink.opacity(0.82)) }
+                                    ForEach(0..<((presets.count + 2) / 3), id: \.self) { row in
+                                        HStack(spacing: 10) {
+                                            ForEach(0..<3, id: \.self) { col in
+                                                let i = row * 3 + col
+                                                if i < presets.count {
+                                                    let t = presets[i]
+                                                    preset(t)
+                                                } else { Color.clear.frame(maxWidth: .infinity) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }.frame(height: 120)
+                        }.padding(16).glassSurface(theme, radius: 32)
+                        controls
+                    }
                 }
-            }.foregroundColor(.white).padding(22)
+            }
+        }.foregroundColor(theme.ink).padding(20)
+    }
+
+    var body: some View {
+        ZStack {
+            theme.backdrop.ignoresSafeArea()
+            if settings || editing {
+                (theme.light ? Color.white : Color.black).opacity(0.35).ignoresSafeArea()
+            }
+            GeometryReader { geo in
+                let diameter = min(320, min(geo.size.width - 66, max(152, geo.size.height - 435)))
+                if geo.size.height < 590 && !settings {
+                    ScrollView { screen(diameter) }
+                } else {
+                    screen(diameter).frame(width: geo.size.width, height: geo.size.height)
+                }
             }
         }
         #if os(iOS)
+        .preferredColorScheme(theme.light ? .light : .dark)
         .disabled(busy)
         .task {
             for await _ in manager.alarmUpdates {
@@ -504,6 +687,7 @@ struct Countdown: View {
         #endif
         .onAppear {
             #if os(iOS)
+            themeName = UserDefaults.standard.string(forKey: "appearance") ?? "Dusk"
             let index = UserDefaults.standard.integer(forKey: "tone")
             let volume = UserDefaults.standard.integer(forKey: "level")
             tone = tones.indices.contains(index) ? index : 0
