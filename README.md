@@ -12,6 +12,10 @@ Open OrinTick.xcodeproj in Xcode 26. Select a signing team and unique bundle ide
 
 [GitHub Actions](https://github.com/de1mos242/orin-tick/actions) builds both targets on macOS and packages an unsigned IPA. Installation on a physical iPhone requires signing.
 
+Each successful build of `master` publishes [a GitHub release](https://github.com/de1mos242/orin-tick/releases) tagged `build-<run number>.<attempt>`. This includes manual runs on `master`. Other branches only produce temporary Actions artifacts.
+
+[Download the latest unsigned IPA](https://github.com/de1mos242/orin-tick/releases/latest/download/OrinTick-unsigned.ipa)
+
 ## Verification
 
 Run `python3 Tests/sounds.py` to check project references, widget embedding and all 80 WAV files. The browser checks in Tests require a running SwiftUI preview on port 3621, Chromium, Playwright and Pillow. Check alarm delivery, sound levels, lock screen controls and Dynamic Island on a compatible iPhone.

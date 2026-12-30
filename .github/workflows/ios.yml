@@ -60,3 +60,30 @@ jobs:
           path: OrinTick-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified iPhone build
+        uses: actions/download-artifact@v6
+        with:
+          name: OrinTick-unsigned
+      - name: Publish the unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ipa=OrinTick-unsigned.ipa
+          unzip -tq "$ipa"
+          tag="build-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$ipa" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Orin Tick · Build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Unsigned iPhone build from master. Requires iOS 26 or later and signing before installation. [Build log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
