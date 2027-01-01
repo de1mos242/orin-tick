@@ -1,12 +1,14 @@
 // !$*UTF8*$!
 { archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
 000000000000000000000001 = {isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; }; buildConfigurationList = 000000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 000000000000000000000003; productRefGroup = 000000000000000000000004; projectDirPath = ""; targets = (000000000000000000000005,000000000000000000000020,); };
-000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000042,000000000000000000000006,000000000000000000000041,000000000000000000000021,000000000000000000000022,000000000000000000000004,); sourceTree = "<group>"; };
+000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000042,000000000000000000000006,000000000000000000000045,000000000000000000000041,000000000000000000000021,000000000000000000000022,000000000000000000000004,); sourceTree = "<group>"; };
 000000000000000000000004 = {isa = PBXGroup; children = (000000000000000000000007,000000000000000000000023,); name = Products; sourceTree = "<group>"; };
 000000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000008; buildPhases = (000000000000000000000009,000000000000000000000040,000000000000000000000024,); buildRules = (); dependencies = (000000000000000000000025,); name = OrinTick; productName = OrinTick; productReference = 000000000000000000000007; productType = "com.apple.product-type.application"; };
+000000000000000000000045 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerSync.swift; sourceTree = "<group>"; };
+000000000000000000000044 = {isa = PBXBuildFile; fileRef = 000000000000000000000045; };
 000000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrinTick.swift; sourceTree = "<group>"; };
 000000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = OrinTick.app; sourceTree = BUILT_PRODUCTS_DIR; };
-000000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000010,000000000000000000000026,); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000010,000000000000000000000044,000000000000000000000026,); runOnlyForDeploymentPostprocessing = 0; };
 000000000000000000000010 = {isa = PBXBuildFile; fileRef = 000000000000000000000006; };
 000000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000011,000000000000000000000012,); defaultConfigurationName = Release; };
 000000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; ALWAYS_SEARCH_USER_PATHS = NO; COPY_PHASE_STRIP = NO; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; }; name = Debug; };

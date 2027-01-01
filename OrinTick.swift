@@ -118,6 +118,7 @@ struct Countdown: View {
     @State private var presets = [30, 60, 90, 180, 300, 600]
     @State private var total = 90
     @State private var left = 90
+    private var isFinished: Bool { left == 0 }
     @State private var end: Date?
     @State private var paused = false
     @State private var pausedSeconds: TimeInterval = 0
@@ -171,7 +172,7 @@ struct Countdown: View {
         end = defaults.object(forKey: "deadline") as? Date
         if let deadline = end {
             left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
-            if left == 0 {
+            if isFinished {
                 settings = false
                 editing = false
                 end = nil
@@ -183,18 +184,57 @@ struct Countdown: View {
 
     private func reconcileAlarm() {
         // Read a fresh snapshot so a delayed cancellation cannot reset a replacement timer.
-        guard !busy, end != nil || paused,
+        guard !busy, end != nil || paused || isFinished,
               let alarms = try? manager.alarms else { return }
-        let current = alarms.first { $0.id == timerID }
-        guard current == nil || current?.state == .alerting else { return }
-        let finished = current?.state == .alerting || (end.map { $0 <= Date() } ?? false)
-        left = finished ? 0 : total
-        end = nil
-        paused = false
-        if finished {
+        let activity = Activity<AlarmAttributes<TimerInfo>>.activities
+            .first { $0.content.state.alarmID == timerID }?.content.state
+        var snapshots: [UUID: TimerSync.Snapshot] = [:]
+        for alarm in alarms where alarm.id == timerID {
+            switch alarm.state {
+            case .alerting:
+                snapshots[alarm.id] = .alerting
+            case .paused:
+                if case .paused(let pause) = activity?.mode {
+                    snapshots[alarm.id] = .paused(pause.totalCountdownDuration - pause.previouslyElapsedDuration)
+                } else {
+                    snapshots[alarm.id] = .paused(nil)
+                }
+            case .countdown:
+                if case .countdown(let timer) = activity?.mode {
+                    snapshots[alarm.id] = .countdown(timer.fireDate)
+                } else {
+                    snapshots[alarm.id] = .countdown(nil)
+                }
+            default:
+                snapshots[alarm.id] = .scheduled
+            }
+        }
+        let now = Date()
+        switch TimerSync.resolve(id: timerID, alarms: snapshots, deadline: end,
+                                 pausedRemaining: paused ? pausedSeconds : nil, now: now) {
+        case .unchanged:
+            return
+        case .reset:
+            end = nil
+            paused = false
+            left = total
+        case .alerting:
+            if isFinished && end == nil && !paused { return }
+            end = nil
+            paused = false
+            left = 0
             settings = false
             editing = false
             stopPreview()
+        case .paused(let seconds):
+            end = nil
+            paused = true
+            pausedSeconds = min(Double(total), seconds)
+            left = Int(pausedSeconds.rounded(.up))
+        case .countdown(let deadline):
+            end = deadline
+            paused = false
+            left = Int(deadline.timeIntervalSince(now).rounded(.up))
         }
         persist()
     }
@@ -204,7 +244,10 @@ struct Countdown: View {
     }
 
     @MainActor private func startSignal(replacement: Int? = nil, saved: Bool = false) async {
-        defer { busy = false }
+        defer {
+            busy = false
+            reconcileAlarm()
+        }
         do {
             guard try await manager.requestAuthorization() == .authorized else {
                 problem = "Allow alarms for Orin Tick in iPhone Settings to start a timer."
@@ -218,7 +261,7 @@ struct Countdown: View {
                 persist()
                 return
             }
-            let duration = replacement ?? (left == 0 ? total : left)
+            let duration = replacement ?? (isFinished ? total : left)
             try cancelSignal()
             end = nil
             left = total
@@ -365,7 +408,7 @@ struct Countdown: View {
         if let deadline = end { freeze(at: deadline) }
         else {
             if !paused && fromPreset { used(total) }
-            if left == 0 { left = total }
+            if isFinished { left = total }
             end = Date().addingTimeInterval(remaining)
             paused = false
         }
@@ -505,29 +548,29 @@ struct Countdown: View {
 
     private var controls: some View {
         HStack(spacing: 14) {
-            Button(action: { select(total) }) {
+            Button(action: { if isFinished { toggle() } else { select(total) } }) {
                 #if os(iOS)
-                Image(systemName: left == 0 ? "stop.fill" : "arrow.counterclockwise")
+                Image(systemName: isFinished ? "repeat" : "arrow.counterclockwise")
                     .font(.title2).frame(width: 62, height: 62)
                 #else
-                Text(left == 0 ? "■" : "↺").font(.title).frame(width: 62, height: 62)
+                Text(isFinished ? "⟳" : "↺").font(.title).frame(width: 62, height: 62)
                 #endif
             }.buttonStyle(.plain).glassSurface(theme, radius: 31)
-                .accessibilityLabel(left == 0 ? "Stop" : "Reset")
-            Button(action: toggle) {
+                .accessibilityLabel(isFinished ? "Repeat" : "Reset")
+            Button(action: { if isFinished { select(total) } else { toggle() } }) {
                 HStack(spacing: 10) {
                     #if os(iOS)
-                    Image(systemName: end == nil ? "play.fill" : "pause.fill")
+                    Image(systemName: isFinished ? "stop.fill" : end == nil ? "play.fill" : "pause.fill")
                     #else
-                    Text(end == nil ? "▶" : "Ⅱ")
+                    Text(isFinished ? "■" : end == nil ? "▶" : "Ⅱ")
                     #endif
-                    Text(end != nil ? "Pause" : left == 0 ? "Repeat" : paused ? "Resume" : "Start")
+                    Text(end != nil ? "Pause" : isFinished ? "Stop" : paused ? "Resume" : "Start")
                 }
                 .font(.system(size: 23, weight: .semibold))
-                .foregroundColor(theme.light ? theme.selectedInk : theme.ink)
+                .foregroundColor(theme.light || isFinished ? theme.selectedInk : theme.ink)
                 .frame(maxWidth: .infinity).frame(height: 62)
                 .contentShape(Capsule())
-            }.buttonStyle(.plain).glassSurface(theme, radius: 31, selected: theme.light)
+            }.buttonStyle(.plain).glassSurface(theme, radius: 31, selected: theme.light || isFinished)
         }
     }
 
@@ -639,10 +682,18 @@ struct Countdown: View {
                         }
                         key("Cancel") { editing = false }
                     } else {
-                        TimerDial(theme: theme, size: dialSize,
-                                  deadline: end, duration: total, remaining: remaining,
-                                  digits: clock(left),
-                                  status: left == 0 ? "Time’s up" : paused ? "Paused" : "")
+                        if isFinished {
+                            Button(action: { select(total) }) {
+                                TimerDial(theme: theme, size: dialSize, deadline: nil,
+                                          duration: total, remaining: 0, digits: clock(0),
+                                          status: "Tap to stop")
+                                    .contentShape(Circle())
+                            }.buttonStyle(.plain).accessibilityLabel("Time’s up. Stop timer")
+                        } else {
+                            TimerDial(theme: theme, size: dialSize,
+                                      deadline: end, duration: total, remaining: remaining,
+                                      digits: clock(left), status: paused ? "Paused" : "")
+                        }
                         Spacer()
                         VStack(spacing: 10) {
                             HStack {
@@ -722,7 +773,7 @@ struct Countdown: View {
             while !Task.isCancelled && end != nil {
                 if let deadline = end {
                     left = max(0, Int(deadline.timeIntervalSinceNow.rounded(.up)))
-                    if left == 0 {
+                    if isFinished {
                         settings = false
                         editing = false
                         #if os(iOS)
@@ -731,6 +782,7 @@ struct Countdown: View {
                         end = nil
                         #if os(iOS)
                         persist()
+                        reconcileAlarm()
                         #endif
                     }
                 }
