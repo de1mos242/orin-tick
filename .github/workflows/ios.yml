@@ -41,6 +41,10 @@ jobs:
           plutil -lint Info.plist Island/Info.plist OrinTick.xcodeproj/project.pbxproj
           python3 Tests/sounds.py
           python3 -m unittest discover -s Tests
+      - name: Test timer synchronization
+        run: |
+          xcrun swiftc TimerSync.swift Tests/TimerSyncTests.swift -o "$RUNNER_TEMP/timer-tests"
+          "$RUNNER_TEMP/timer-tests"
       - name: Build app and widget for iPhone
         shell: bash
         run: |
