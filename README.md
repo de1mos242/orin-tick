@@ -4,6 +4,8 @@ A single countdown timer for iPhone running iOS 26 or later. Built with SwiftUI,
 
 Tap a preset to start it immediately and replace the current countdown. Long-press to edit, copy or delete it. Presets are sorted by last use. Tap **+** to run a one-off timer or save a preset.
 
+When time is up, tap the dial or **Stop** to silence the alarm. The repeat icon starts the same duration again. Stopping from the Lock Screen or Notification Center also resets the app to the original duration.
+
 Settings offers four sounds at 20 gain levels. The default is 15%. Changes apply to the next timer. Actual loudness depends on the system alarm volume.
 
 ## Build

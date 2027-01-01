@@ -75,13 +75,26 @@ with sync_playwright() as w:
     p.wait_for_timeout(1100)
     assert digits() == zero
     print('PASS finish')
+    tap(175,180,300)
+    assert ring() and digits() != zero
+    ready = digits()
+    print('PASS dial stop')
     tap(198,392,600)
     repeated = snap()
     assert repeated.getpixel((350,220))[2] > 230
     assert repeated.crop((230,325,470,393)).tobytes() != zero
     p.wait_for_timeout(3300)
     assert digits() == zero
+    tap(106,392,600)
+    assert digits() != zero
+    p.wait_for_timeout(3300)
+    assert digits() == zero
     print('PASS repeat')
+    tap(198,392,300)
+    assert ring() and digits() == ready
+    p.wait_for_timeout(1200)
+    assert digits() == ready
+    print('PASS primary stop')
     noHighlight = grid()
     tap(246,61)
     for _ in range(3):

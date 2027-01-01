@@ -183,11 +183,13 @@ struct Countdown: View {
 
     private func reconcileAlarm() {
         // Read a fresh snapshot so a delayed cancellation cannot reset a replacement timer.
-        guard !busy, end != nil || paused,
+        guard !busy, end != nil || paused || left == 0,
               let alarms = try? manager.alarms else { return }
         let current = alarms.first { $0.id == timerID }
         guard current == nil || current?.state == .alerting else { return }
-        let finished = current?.state == .alerting || (end.map { $0 <= Date() } ?? false)
+        // A dismissed one-shot alarm disappears even when its deadline has passed.
+        let finished = current?.state == .alerting
+        if finished && left == 0 && end == nil && !paused { return }
         left = finished ? 0 : total
         end = nil
         paused = false
@@ -204,7 +206,10 @@ struct Countdown: View {
     }
 
     @MainActor private func startSignal(replacement: Int? = nil, saved: Bool = false) async {
-        defer { busy = false }
+        defer {
+            busy = false
+            reconcileAlarm()
+        }
         do {
             guard try await manager.requestAuthorization() == .authorized else {
                 problem = "Allow alarms for Orin Tick in iPhone Settings to start a timer."
@@ -505,29 +510,29 @@ struct Countdown: View {
 
     private var controls: some View {
         HStack(spacing: 14) {
-            Button(action: { select(total) }) {
+            Button(action: { if left == 0 { toggle() } else { select(total) } }) {
                 #if os(iOS)
-                Image(systemName: left == 0 ? "stop.fill" : "arrow.counterclockwise")
+                Image(systemName: left == 0 ? "repeat" : "arrow.counterclockwise")
                     .font(.title2).frame(width: 62, height: 62)
                 #else
-                Text(left == 0 ? "■" : "↺").font(.title).frame(width: 62, height: 62)
+                Text(left == 0 ? "⟳" : "↺").font(.title).frame(width: 62, height: 62)
                 #endif
             }.buttonStyle(.plain).glassSurface(theme, radius: 31)
-                .accessibilityLabel(left == 0 ? "Stop" : "Reset")
-            Button(action: toggle) {
+                .accessibilityLabel(left == 0 ? "Repeat" : "Reset")
+            Button(action: { if left == 0 { select(total) } else { toggle() } }) {
                 HStack(spacing: 10) {
                     #if os(iOS)
-                    Image(systemName: end == nil ? "play.fill" : "pause.fill")
+                    Image(systemName: left == 0 ? "stop.fill" : end == nil ? "play.fill" : "pause.fill")
                     #else
-                    Text(end == nil ? "▶" : "Ⅱ")
+                    Text(left == 0 ? "■" : end == nil ? "▶" : "Ⅱ")
                     #endif
-                    Text(end != nil ? "Pause" : left == 0 ? "Repeat" : paused ? "Resume" : "Start")
+                    Text(end != nil ? "Pause" : left == 0 ? "Stop" : paused ? "Resume" : "Start")
                 }
                 .font(.system(size: 23, weight: .semibold))
-                .foregroundColor(theme.light ? theme.selectedInk : theme.ink)
+                .foregroundColor(theme.light || left == 0 ? theme.selectedInk : theme.ink)
                 .frame(maxWidth: .infinity).frame(height: 62)
                 .contentShape(Capsule())
-            }.buttonStyle(.plain).glassSurface(theme, radius: 31, selected: theme.light)
+            }.buttonStyle(.plain).glassSurface(theme, radius: 31, selected: theme.light || left == 0)
         }
     }
 
@@ -639,10 +644,18 @@ struct Countdown: View {
                         }
                         key("Cancel") { editing = false }
                     } else {
-                        TimerDial(theme: theme, size: dialSize,
-                                  deadline: end, duration: total, remaining: remaining,
-                                  digits: clock(left),
-                                  status: left == 0 ? "Time’s up" : paused ? "Paused" : "")
+                        if left == 0 {
+                            Button(action: { select(total) }) {
+                                TimerDial(theme: theme, size: dialSize, deadline: nil,
+                                          duration: total, remaining: 0, digits: clock(0),
+                                          status: "Tap to stop")
+                                    .contentShape(Circle())
+                            }.buttonStyle(.plain).accessibilityLabel("Time’s up. Stop timer")
+                        } else {
+                            TimerDial(theme: theme, size: dialSize,
+                                      deadline: end, duration: total, remaining: remaining,
+                                      digits: clock(left), status: paused ? "Paused" : "")
+                        }
                         Spacer()
                         VStack(spacing: 10) {
                             HStack {
@@ -731,6 +744,7 @@ struct Countdown: View {
                         end = nil
                         #if os(iOS)
                         persist()
+                        reconcileAlarm()
                         #endif
                     }
                 }
